@@ -198,6 +198,7 @@ def _raw_bone_map(node: Any, id_to_node: dict[int, Any]) -> list[str]:
             continue
         out.append(getattr(id_to_node.get(idx), "name", "") or "")
     if any(out):
+        _extend_bone_map_from_bonemap(out, skin, id_to_node)
         return out
     for raw in list(getattr(skin, "bonemap", None) or []):
         try:
@@ -209,7 +210,37 @@ def _raw_bone_map(node: Any, id_to_node: dict[int, Any]) -> list[str]:
             out.append("")
             continue
         out.append(getattr(id_to_node.get(idx), "name", "") or "")
+    _extend_bone_map_from_bonemap(out, skin, id_to_node)
     return out
+
+
+def _extend_bone_map_from_bonemap(out: list[str], skin: Any, id_to_node: dict[int, Any]) -> None:
+    """Extend raw bone_map for vertex palette slots beyond bone_indices[0..15]."""
+    try:
+        max_vertex_idx = -1
+        for bv in (getattr(skin, "vertex_bones", None) or []):
+            for j in range(4):
+                try:
+                    raw_idx = float(bv.vertex_indices[j])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if math.isfinite(raw_idx):
+                    max_vertex_idx = max(max_vertex_idx, int(raw_idx))
+        bonemap = list(getattr(skin, "bonemap", None) or [])
+        if max_vertex_idx < len(out) or not bonemap:
+            return
+        for slot in range(len(out), max_vertex_idx + 1):
+            name = ""
+            if slot < len(bonemap):
+                try:
+                    nid = int(bonemap[slot])
+                except (TypeError, ValueError):
+                    nid = -1
+                if nid >= 0 and nid != 0xFFFF:
+                    name = getattr(id_to_node.get(nid), "name", "") or ""
+            out.append(name)
+    except Exception:
+        return
 
 
 def _raw_node_summary(node: Any, parent: str | None, id_to_node: dict[int, Any]) -> dict[str, Any]:
@@ -364,6 +395,15 @@ def _close_vec(a: list[float], b: list[float], eps: float = 0.001) -> bool:
     return len(a) == len(b) and all(abs(float(x) - float(y)) <= eps for x, y in zip(a, b, strict=False))
 
 
+def _close_quat(a: list[float], b: list[float], eps: float = 0.001) -> bool:
+    """Quaternion equality with q/-q sign equivalence."""
+    if len(a) != len(b):
+        return False
+    direct = all(abs(float(x) - float(y)) <= eps for x, y in zip(a, b, strict=False))
+    negated = all(abs(float(x) + float(y)) <= eps for x, y in zip(a, b, strict=False))
+    return direct or negated
+
+
 def _add_discrepancy(out: list[dict[str, Any]], node: str, field: str, pykotor: Any, ghostrigger: Any, severity: str) -> None:
     out.append(
         {
@@ -405,7 +445,7 @@ def compare_model_pipelines(game: str, resref: str) -> dict[str, Any]:
             _add_discrepancy(discrepancies, label, "bone_map", rn.get("bone_map"), gn.get("bone_map"), "HIGH")
         if not _close_vec(rn.get("position", []), gn.get("position", [])):
             _add_discrepancy(discrepancies, label, "position", rn.get("position"), gn.get("position"), "HIGH")
-        if not _close_vec(rn.get("orientation", []), gn.get("orientation", [])):
+        if not _close_quat(rn.get("orientation", []), gn.get("orientation", [])):
             _add_discrepancy(discrepancies, label, "orientation", rn.get("orientation"), gn.get("orientation"), "MEDIUM")
 
     texture_resolution = validate_textures(game, resref)["textures"]
