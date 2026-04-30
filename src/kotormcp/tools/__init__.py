@@ -11,6 +11,7 @@ from kotormcp.tools import (
     conversion,
     discovery,
     gamedata,
+    ghostrigger_tools,
     installation,
     modules,
     refs,
@@ -33,6 +34,7 @@ def get_all_tools() -> list[types.Tool]:
         + scripts.get_tools()
         + walkmesh.get_tools()
         + writing.get_tools()
+        + ghostrigger_tools.get_tools()
     )
 
 
@@ -94,5 +96,15 @@ async def handle_tool(name: str, arguments: dict[str, Any]) -> types.CallToolRes
         return await refs.handle_describe_resource_refs(arguments)
     if name == "kotor_walkmesh_validation_diagram":
         return await walkmesh.handle_walkmesh_validation_diagram(arguments)
+    if name == "inspect_mdl":
+        return await ghostrigger_tools.handle_inspect_mdl(arguments)
+    if name == "inspect_mdl_ghostrigger":
+        return await ghostrigger_tools.handle_inspect_mdl_ghostrigger(arguments)
+    if name == "compare_model_pipelines":
+        return await ghostrigger_tools.handle_compare_model_pipelines(arguments)
+    if name == "validate_textures":
+        return await ghostrigger_tools.handle_validate_textures(arguments)
+    if name == "inspect_skinning":
+        return await ghostrigger_tools.handle_inspect_skinning(arguments)
     msg = f"Unknown tool '{name}'"
     raise ValueError(msg)
